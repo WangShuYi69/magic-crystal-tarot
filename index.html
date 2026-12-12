@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>秘境水晶球 · 星象与塔罗神谕</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Noto+Serif+SC:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="magic-canvas"></canvas>
+    <video id="webcam-video" autoplay playsinline muted></video>
+
+    <div id="ui-root" class="ui-root">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-left">
+          <div class="brand-block">
+            <span class="brand-sigil">✦</span>
+            <div>
+              <h1 class="brand-title">秘境水晶球</h1>
+              <div class="brand-sub">ARCANA · CELESTIAL ORACLE</div>
+            </div>
+          </div>
+
+          <div class="phase-pill" id="phase-pill">
+            <span class="phase-dot"></span>
+            <span id="phase-pill-text">迷雾蛰伏 · 画圈唤星</span>
+          </div>
+
+          <div class="mode-switch" role="group" aria-label="牌阵模式">
+            <button class="mode-btn active" data-mode="single" id="btn-mode-single">单张神谕</button>
+            <button class="mode-btn" data-mode="three" id="btn-mode-three">三张牌阵</button>
+          </div>
+        </div>
+
+        <div class="top-right">
+          <!-- Visual Theme Selector -->
+          <div class="theme-switcher" role="group" aria-label="视觉风格">
+            <button class="theme-chip active" data-theme="eclipse" title="暗夜破雾·星穹">
+              <span class="swatch swatch-eclipse"></span>
+              <span class="chip-label">破雾星穹</span>
+            </button>
+            <button class="theme-chip" data-theme="starlight" title="梦幻星光·银河">
+              <span class="swatch swatch-starlight"></span>
+              <span class="chip-label">梦幻星光</span>
+            </button>
+            <button class="theme-chip" data-theme="obsidian" title="暗黑秘术·深渊">
+              <span class="swatch swatch-obsidian"></span>
+              <span class="chip-label">暗黑秘术</span>
+            </button>
+          </div>
+
+          <button class="action-pill" id="btn-camera" title="开启或关闭摄像头隔空手势">
+            <span class="pill-icon">🖐️</span>
+            <span id="btn-camera-text">开启隔空手势</span>
+          </button>
+
+          <button class="icon-btn" id="btn-audio" title="开关氛围音效">🔊</button>
+          <button class="icon-btn" id="btn-guide" title="手势与占卜仪式指南">?</button>
+          <button class="icon-btn" id="btn-zen" title="纯净观赏模式 (快捷键 H)">👁</button>
+        </div>
+      </header>
+
+      <!-- Three-Card Spread Slot Indicator (Visible in 3-card mode once selecting/drawn) -->
+      <div class="spread-bar hidden" id="spread-bar">
+        <button class="spread-slot" data-slot="0" id="slot-0">
+          <span class="slot-roman">Ⅰ</span>
+          <span class="slot-name">过去</span>
+          <span class="slot-card" id="slot-card-0">待抽取</span>
+        </button>
+        <div class="spread-link"></div>
+        <button class="spread-slot" data-slot="1" id="slot-1">
+          <span class="slot-roman">Ⅱ</span>
+          <span class="slot-name">现在</span>
+          <span class="slot-card" id="slot-card-1">待抽取</span>
+        </button>
+        <div class="spread-link"></div>
+        <button class="spread-slot" data-slot="2" id="slot-2">
+          <span class="slot-roman">Ⅲ</span>
+          <span class="slot-name">未来</span>
+          <span class="slot-card" id="slot-card-2">待抽取</span>
+        </button>
+      </div>
+
+      <!-- Mini Hand Tracking HUD (Shown when webcam active) -->
+      <aside class="hand-hud hidden" id="hand-hud">
+        <canvas id="hand-canvas" width="208" height="156"></canvas>
+        <div class="hand-hud-footer">
+          <span class="hud-dot"></span>
+          <span id="hand-gesture-label">等待手掌入镜</span>
+        </div>
+      </aside>
+
+      <!-- Floating Oracle Drawer Reopen Tab (When user collapses oracle card) -->
+      <button class="reopen-oracle-btn hidden" id="btn-reopen-oracle">
+        <span>✦</span> 展开神谕解读
+      </button>
+
+      <!-- Right-side Poetic Oracle Reading Drawer -->
+      <aside class="oracle-drawer hidden" id="oracle-drawer">
+        <div class="oracle-header">
+          <div class="oracle-tabs hidden" id="oracle-tabs"></div>
+          <button class="oracle-close" id="btn-collapse-oracle" title="收起解读以纯粹欣赏 3D 特效">
+            收起 ✕
+          </button>
+        </div>
+
+        <div class="oracle-body" id="oracle-body">
+          <div class="oracle-meta-row">
+            <span class="oracle-roman" id="oracle-roman">XIX</span>
+            <span class="oracle-element" id="oracle-element">太阳 · 荣耀</span>
+            <span class="oracle-orientation" id="oracle-orientation">正位 · UPRIGHT</span>
+          </div>
+
+          <h2 class="oracle-title" id="oracle-title">太阳</h2>
+          <div class="oracle-subtitle" id="oracle-subtitle">THE SUN</div>
+
+          <div class="oracle-effect-tag">
+            <span>✦ 专属异象 · </span>
+            <span id="oracle-effect-name">炽烈日冕圣光</span>
+          </div>
+
+          <div class="oracle-keywords" id="oracle-keywords"></div>
+
+          <blockquote class="oracle-quote" id="oracle-quote"></blockquote>
+
+          <div class="oracle-section">
+            <div class="section-label">星象启示</div>
+            <p class="section-text" id="oracle-insight"></p>
+          </div>
+
+          <div class="oracle-section">
+            <div class="section-label">指引建议</div>
+            <p class="section-text" id="oracle-guidance"></p>
+          </div>
+
+          <div class="oracle-synthesis hidden" id="oracle-synthesis-box">
+            <div class="section-label">✦ 三牌星象总谕</div>
+            <p class="section-text" id="oracle-synthesis-text"></p>
+          </div>
+        </div>
+
+        <div class="oracle-footer">
+          <button class="ghost-btn" id="btn-replay-fx">✦ 重演特效</button>
+          <button class="primary-btn" id="btn-reset-drawer">再占一局</button>
+        </div>
+      </aside>
+
+      <!-- Bottom Ritual Guidance & Quick Controls -->
+      <footer class="ritual-dock" id="ritual-dock">
+        <div class="ritual-prompt">
+          <span class="ritual-icon" id="ritual-icon">🌀</span>
+          <span class="ritual-text" id="ritual-text">在水晶球上方画圈，驱散迷雾唤出星象</span>
+          <span class="ritual-progress hidden" id="ritual-progress">0%</span>
+        </div>
+
+        <div class="ritual-actions" id="ritual-actions">
+          <button class="dock-btn accent" id="btn-quick-awaken">✦ 聚能散雾</button>
+          <button class="dock-btn accent hidden" id="btn-reveal-card">✨ 翻转揭晓</button>
+          <button class="dock-btn hidden" id="btn-draw-random">抽选当前聚焦牌</button>
+          <button class="dock-btn hidden" id="btn-reset-dock">↺ 重聚迷雾 · 再占一局</button>
+        </div>
+      </footer>
+
+      <!-- Toast Feedback -->
+      <div class="toast hidden" id="toast"></div>
+
+      <!-- Exit Zen Mode Floating Button -->
+      <button class="zen-exit-btn hidden" id="btn-zen-exit">退出纯净观赏 (H)</button>
+
+      <!-- Ritual & Gesture Guide Modal -->
+      <div class="modal-backdrop hidden" id="guide-modal">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h3>✦ 秘境占卜仪式指南</h3>
+            <button class="modal-close" id="btn-close-guide">✕</button>
+          </div>
+          <div class="guide-grid">
+            <div class="guide-item">
+              <div class="guide-step">Ⅰ · 画圈散雾</div>
+              <p><strong>隔空手势：</strong>手掌悬于画面中画圈（顺/逆时针皆可）。</p>
+              <p><strong>鼠标触控：</strong>在水晶球上划圈移动，或直接点击「聚能散雾」。</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-step">Ⅱ · 感应抽牌</div>
+              <p><strong>隔空手势：</strong>左右轻移手掌拨动牌环，<strong>捏合食指与拇指 🤏</strong> 隔空抽牌。</p>
+              <p><strong>鼠标触控：</strong>悬停感应牌面、滚轮或拖拽旋转星环，点击抽取。</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-step">Ⅲ · 翻转揭晓</div>
+              <p><strong>隔空手势：</strong>面向镜头<strong>张开手掌 🖐️</strong> 触发慢动作翻转与专属异象。</p>
+              <p><strong>鼠标触控：</strong>轻点悬浮牌面或点击「翻转揭晓」，支持正/逆位解读。</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-step">✦ 牌阵与快捷键</div>
+              <p>支持顶部随时切换<strong>单张「今日神谕」</strong>与<strong>三张「过去·现在·未来」</strong>牌阵。</p>
+              <p>快捷键：<code>Space</code> 聚能/翻转 · <code>R</code> 再占一局 · <code>H</code> 纯净观赏。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
