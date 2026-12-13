@@ -7,6 +7,7 @@ import { CrystalBall } from './CrystalBall.js';
 import { TarotSystem } from './TarotSystem.js';
 import { CardEffects } from './CardEffects.js';
 import { HandTrail } from './HandTrail.js';
+import { CosmicPhenomena } from './CosmicPhenomena.js';
 import { THEMES } from './themes.js';
 
 const SKY_VERT = /* glsl */ `
@@ -109,6 +110,9 @@ export class MagicScene {
 
     this.parallaxTarget = new THREE.Vector2(0, 0);
     this.parallaxCurrent = new THREE.Vector2(0, 0);
+    this.zoomTarget = 1.0; // >1 zooms closer, <1 zooms further
+    this.zoomCurrent = 1.0;
+    this._omenSparkTimer = 0;
     this.raycaster = new THREE.Raycaster();
     this._ndc = new THREE.Vector2();
     this._planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1.8);
@@ -143,6 +147,18 @@ export class MagicScene {
 
     this.handTrail = new HandTrail(this.theme);
     this.scene.add(this.handTrail.group);
+
+    this.cosmic = new CosmicPhenomena(this.theme, {
+      onMeteorShowerAuto: () => {
+        this.crystalBall.triggerPulse(1.25);
+        this.callbacks.onMeteorShowerAuto?.();
+      },
+      onMeteorShowerStart: () => {
+        this.crystalBall.triggerPulse(0.85);
+        this.callbacks.onMeteorShowerStart?.();
+      },
+    });
+    this.scene.add(this.cosmic.group);
 
     this._onResize = () => this.resize();
     window.addEventListener('resize', this._onResize);
@@ -290,6 +306,25 @@ export class MagicScene {
     this.crystalBall.applyTheme(theme);
     this.tarotSystem.applyTheme(theme);
     this.handTrail.applyTheme(theme);
+    this.cosmic.applyTheme(theme);
+  }
+
+  setZoomFactor(factor) {
+    this.zoomTarget = THREE.MathUtils.clamp(factor, 0.72, 1.48);
+  }
+
+  adjustZoom(delta) {
+    this.setZoomFactor(this.zoomTarget + delta);
+  }
+
+  pickCrystalBallAtNdc(ndcX, ndcY) {
+    this._ndc.set(ndcX, ndcY);
+    this.raycaster.setFromCamera(this._ndc, this.camera);
+    const hits = this.raycaster.intersectObject(this.crystalBall.getGlassMesh(), false);
+    if (hits.length > 0) {
+      return hits[0].point.clone();
+    }
+    return null;
   }
 
   setPhase(phase) {
@@ -352,8 +387,9 @@ export class MagicScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.elapsed += dt;
 
-    // Smooth camera parallax & phase-based choreography
+    // Smooth camera parallax, two-hand zoom, & phase-based choreography
     this.parallaxCurrent.lerp(this.parallaxTarget, Math.min(1, dt * 4.2));
+    this.zoomCurrent = THREE.MathUtils.lerp(this.zoomCurrent, this.zoomTarget, Math.min(1, dt * 5.0));
 
     let camZ = 8.6;
     let camY = 0.88;
@@ -373,6 +409,9 @@ export class MagicScene {
     if (this.width < 768) {
       camZ += 2.2;
     }
+
+    // Apply interactive zoom scale (1.0 = default; >1 = closer inspection)
+    camZ = camZ / this.zoomCurrent;
 
     const targetCamX = this.parallaxCurrent.x * 0.55;
     const targetCamY = camY + this.parallaxCurrent.y * 0.35;
@@ -407,10 +446,28 @@ export class MagicScene {
     this.crystalBall.update(dt, this.elapsed, this.camera, showChargeRing);
     this.tarotSystem.update(dt, this.elapsed);
 
+    // Emit subtle elemental omen sparks around hovered face-down orbiting tarot card
+    if (this.ritualPhase === 'SELECTING') {
+      this._omenSparkTimer -= dt;
+      if (this._omenSparkTimer <= 0) {
+        const hoverInfo = this.tarotSystem.getHoveredOrbitInfo();
+        if (hoverInfo) {
+          this._omenSparkTimer = 0.085;
+          const elemCol = new THREE.Color(hoverInfo.color);
+          const goldCol = new THREE.Color(this.theme.goldColor);
+          const jitterPos = hoverInfo.pos.clone().add(
+            new THREE.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 0.25)
+          );
+          this.cosmic.emitSparks(jitterPos, 2, elemCol, goldCol, 0.55);
+        }
+      }
+    }
+
     if (this.ritualPhase === 'REVEALED') {
       this.cardEffects.setAnchorPosition(this.tarotSystem.getActiveAnchorPosition());
     }
     this.cardEffects.update(dt, this.camera);
+    this.cosmic.update(dt);
     this.handTrail.update(dt);
 
     this.composer.render();

@@ -978,7 +978,7 @@ export function createTarotFrontTextures(card, idx = 0) {
   foilMap.colorSpace = THREE.SRGBColorSpace;
   foilMap.anisotropy = 2;
 
-  return { map, foilMap };
+  return { map, foilMap, canvas };
 }
 
 export function createTarotBackTexture() {

@@ -28,6 +28,58 @@ function easeInOutQuart(t) {
   return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
 }
 
+// Prismatic Holographic Gold-Foil Sheen Shader mounted over each revealed card front
+const HOLO_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const HOLO_FRAG = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+
+  uniform sampler2D uFoilMap;
+  uniform float uTime;
+  uniform float uTiltX;
+  uniform float uTiltY;
+  uniform float uIntensity;
+  uniform vec3 uAccentA;
+  uniform vec3 uAccentB;
+
+  void main() {
+    vec4 foil = texture2D(uFoilMap, vUv);
+    float mask = max(foil.r, max(foil.g, foil.b));
+    if (mask < 0.05 || uIntensity <= 0.01) discard;
+
+    // Sweeping specular diagonal sheen driven by 3D tilt & subtle ambient drift
+    float diag = vUv.x * 0.85 + vUv.y * 0.65;
+    float sheenPos = fract(uTime * 0.16 + uTiltX * 0.58 - uTiltY * 0.42);
+    float dist = abs(fract(diag - sheenPos + 0.5) - 0.5);
+    float glint = exp(-dist * 15.0);
+    float broad = exp(-dist * 5.2) * 0.42;
+
+    // Subtle prismatic opal-gold dispersion wave across embossed metallic motifs
+    float phase = diag * 7.5 + uTiltX * 6.0 - uTiltY * 5.0 + uTime * 1.4;
+    vec3 prism = vec3(
+      0.78 + 0.22 * sin(phase),
+      0.80 + 0.20 * sin(phase + 2.094),
+      0.86 + 0.14 * sin(phase + 4.188)
+    );
+    vec3 tint = mix(mix(uAccentA, uAccentB, 0.5 + 0.5 * sin(phase * 0.7)), prism, 0.48);
+
+    // Fine glitter sparkle along foil lines
+    float sparkle = pow(0.5 + 0.5 * sin(vUv.x * 68.0 + uTiltX * 14.0) * cos(vUv.y * 92.0 - uTiltY * 14.0), 6.0);
+
+    vec3 color = tint * (glint * 1.55 + broad + sparkle * 0.55) * mask * uIntensity;
+    float alpha = clamp((glint * 0.92 + broad * 0.5 + sparkle * 0.35) * mask * uIntensity, 0.0, 0.95);
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(color, alpha);
+  }
+`;
+
 export class TarotSystem {
   constructor(theme, callbacks = {}) {
     this.theme = theme;
@@ -40,6 +92,11 @@ export class TarotSystem {
     this.orbitVelocity = 0;
     this.hoveredIndex = -1;
     this.stageOffsetX = 0; // shifts stage slightly left when oracle drawer is open on wide screens
+    this.pointerTiltTarget = new THREE.Vector2(0, 0);
+    this.pointerTilt = new THREE.Vector2(0, 0);
+    this._artworkCanvases = new Map();
+    this._omenColor = new THREE.Color();
+    this._goldColor = new THREE.Color(theme.goldColor);
 
     this.cards = [];
     this.drawnEntries = []; // { slotIndex, entry, card, reversed, revealed, flipProgress }
@@ -75,9 +132,11 @@ export class TarotSystem {
     });
 
     const glowGeo = new THREE.PlaneGeometry(cardW * 1.56, cardH * 1.38);
+    const holoGeo = new THREE.PlaneGeometry(cardW, cardH);
 
     TAROT_DECK.forEach((cardData, idx) => {
-      const { map, foilMap } = createTarotFrontTextures(cardData, idx);
+      const { map, foilMap, canvas } = createTarotFrontTextures(cardData, idx);
+      this._artworkCanvases.set(cardData.id, canvas);
 
       const frontMat = new THREE.MeshStandardMaterial({
         map,
@@ -93,6 +152,29 @@ export class TarotSystem {
       const mesh = new THREE.Mesh(geo, materials);
       mesh.userData.cardIndex = idx;
       holder.add(mesh);
+
+      // Holographic iridescent foil sheen plane child of mesh (inherits reversed 180deg Z rotation!)
+      const holoUniforms = {
+        uFoilMap: { value: foilMap },
+        uTime: { value: 0 },
+        uTiltX: { value: 0 },
+        uTiltY: { value: 0 },
+        uIntensity: { value: 0 },
+        uAccentA: { value: new THREE.Color(cardData.primaryColor) },
+        uAccentB: { value: new THREE.Color(cardData.secondaryColor) },
+      };
+      const holoMat = new THREE.ShaderMaterial({
+        vertexShader: HOLO_VERT,
+        fragmentShader: HOLO_FRAG,
+        uniforms: holoUniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const holoMesh = new THREE.Mesh(holoGeo, holoMat);
+      holoMesh.position.z = cardD * 0.5 + 0.003;
+      holoMesh.renderOrder = 6;
+      mesh.add(holoMesh);
 
       const auraMat = new THREE.MeshBasicMaterial({
         map: this._glowTex,
@@ -117,6 +199,7 @@ export class TarotSystem {
         holder,
         mesh,
         frontMat,
+        holoUniforms,
         aura,
         auraMat,
         state: 'HIDDEN', // HIDDEN | ORBIT | DRAWN | REVEALING | REVEALED | DISMISSED
@@ -137,11 +220,42 @@ export class TarotSystem {
 
   applyTheme(theme) {
     this.theme = theme;
+    this._goldColor.set(theme.goldColor);
     this.cards.forEach((c) => {
       if (c.state === 'ORBIT' || c.state === 'HIDDEN') {
         c.auraMat.color.set(theme.goldColor);
       }
     });
+  }
+
+  setPointerTilt(nx, ny) {
+    this.pointerTiltTarget.set(
+      THREE.MathUtils.clamp(nx, -1, 1),
+      THREE.MathUtils.clamp(ny, -1, 1)
+    );
+  }
+
+  getCardArtworkCanvas(cardId) {
+    return this._artworkCanvases.get(cardId) || null;
+  }
+
+  getHoveredOrbitInfo() {
+    if (this.hoveredIndex < 0) return null;
+    const c = this.cards[this.hoveredIndex];
+    if (!c || c.state !== 'ORBIT') return null;
+    return {
+      index: c.index,
+      pos: c.holder.position.clone(),
+      color: c.data.primaryColor,
+    };
+  }
+
+  cycleRevealedSlot(direction = 1) {
+    const revealed = this.drawnEntries.filter((d) => d.revealed);
+    if (revealed.length <= 1) return null;
+    const curPos = revealed.findIndex((d) => d.slotIndex === this.activeInspectSlot);
+    const nextIdx = (curPos + (direction >= 0 ? 1 : -1) + revealed.length) % revealed.length;
+    return this.focusRevealedSlot(revealed[nextIdx].slotIndex);
   }
 
   setSpreadMode(mode) {
@@ -358,6 +472,9 @@ export class TarotSystem {
   update(dt, elapsed) {
     if (!this.visible) return;
 
+    // Smooth interactive 3D pointer tilt for revealed cards
+    this.pointerTilt.lerp(this.pointerTiltTarget, Math.min(1, dt * 6.5));
+
     // Gentle orbital carousel rotation + momentum damping
     const baseOrbitSpeed = this.hoveredIndex >= 0 ? 0.08 : 0.24;
     this.orbitAngle += (baseOrbitSpeed + this.orbitVelocity) * dt;
@@ -406,7 +523,11 @@ export class TarotSystem {
         const sc = (0.86 + c.hoverAmount * 0.18) * appear;
         c.holder.scale.setScalar(Math.max(0.001, sc));
 
-        c.auraMat.opacity = 0.08 + c.hoverAmount * 0.72;
+        // Subtle elemental omen color whispers when hovered in the tarot halo
+        this._omenColor.copy(this._goldColor).lerp(new THREE.Color(c.data.primaryColor), c.hoverAmount * 0.65);
+        c.auraMat.color.copy(this._omenColor);
+        c.auraMat.opacity = 0.08 + c.hoverAmount * 0.78;
+        c.holoUniforms.uIntensity.value = 0;
       } else if (c.state === 'DISMISSED') {
         // Gently fade & drift away into starlight behind orb
         c.holder.scale.lerp(this._tmpVec.set(0.001, 0.001, 0.001), Math.min(1, dt * 5.2));
@@ -479,6 +600,10 @@ export class TarotSystem {
 
         c.frontMat.emissiveIntensity = THREE.MathUtils.lerp(c.frontMat.emissiveIntensity, 0.48, dt * 2.5);
         c.auraMat.opacity = 0.55 + Math.sin(c.flipProgress * Math.PI) * 0.45;
+        c.holoUniforms.uTime.value = elapsed;
+        c.holoUniforms.uTiltX.value = Math.sin(c.flipProgress * Math.PI) * 1.1;
+        c.holoUniforms.uTiltY.value = 0.25;
+        c.holoUniforms.uIntensity.value = c.flipProgress > 0.42 ? 1.45 : 0;
 
         if (c.flipProgress >= 1) {
           c.state = 'REVEALED';
@@ -497,12 +622,23 @@ export class TarotSystem {
           Math.min(1, dt * 6.0)
         );
 
-        // Gentle breathing inspection tilt so gold foil shimmers naturally
-        const swayY = stage.rotY + Math.sin(elapsed * 1.15 + c.spreadSlot) * (isFocused ? 0.11 : 0.05);
-        const swayX = Math.cos(elapsed * 0.95 + c.spreadSlot) * 0.04;
-        c.holder.rotation.y = THREE.MathUtils.lerp(c.holder.rotation.y, swayY, Math.min(1, dt * 6));
-        c.holder.rotation.x = THREE.MathUtils.lerp(c.holder.rotation.x, swayX, Math.min(1, dt * 6));
+        // Interactive 3D tilt parallax driven by mouse / palm so holographic gold foil shimmers realistically!
+        const interactiveY = isFocused ? this.pointerTilt.x * 0.26 : this.pointerTilt.x * 0.08;
+        const interactiveX = isFocused ? -this.pointerTilt.y * 0.18 : -this.pointerTilt.y * 0.06;
+        const swayY = stage.rotY + interactiveY + Math.sin(elapsed * 1.15 + c.spreadSlot) * (isFocused ? 0.06 : 0.04);
+        const swayX = interactiveX + Math.cos(elapsed * 0.95 + c.spreadSlot) * 0.03;
+        c.holder.rotation.y = THREE.MathUtils.lerp(c.holder.rotation.y, swayY, Math.min(1, dt * 7.5));
+        c.holder.rotation.x = THREE.MathUtils.lerp(c.holder.rotation.x, swayX, Math.min(1, dt * 7.5));
         c.holder.rotation.z = THREE.MathUtils.lerp(c.holder.rotation.z, 0, Math.min(1, dt * 6));
+
+        c.holoUniforms.uTime.value = elapsed;
+        c.holoUniforms.uTiltX.value = this.pointerTilt.x * (isFocused ? 1.0 : 0.45);
+        c.holoUniforms.uTiltY.value = this.pointerTilt.y * (isFocused ? 1.0 : 0.45);
+        c.holoUniforms.uIntensity.value = THREE.MathUtils.lerp(
+          c.holoUniforms.uIntensity.value,
+          isFocused ? 1.18 : 0.55,
+          Math.min(1, dt * 5)
+        );
 
         c.frontMat.emissiveIntensity = THREE.MathUtils.lerp(
           c.frontMat.emissiveIntensity,

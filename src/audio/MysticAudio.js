@@ -330,4 +330,131 @@ export class MysticAudio {
       }
     }
   }
+
+  // Tactile optical glass ping when touching/rippling the crystal surface
+  playCrystalRipple(pitchNorm = 0.5) {
+    this.ensureStarted();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const baseFreq = 660 + Math.max(0, Math.min(1, pitchNorm)) * 520;
+
+    [1, 2.01, 3.03].forEach((mult, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq * mult, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * mult * 1.015, now + 0.9);
+
+      const peak = idx === 0 ? 0.07 : idx === 1 ? 0.032 : 0.014;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(peak, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.15 - idx * 0.2);
+
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 1.2);
+    });
+  }
+
+  // Deep resonant crystal starburst pulse when releasing charge on the orb
+  playStarburst() {
+    this.ensureStarted();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    this._playSingingBowl(146.83, 0.2, 4.6);
+    this._playSingingBowl(293.66, 0.12, 3.8);
+
+    const sparkleNotes = [587.33, 739.99, 880.0, 1174.66, 1318.5, 1760.0];
+    sparkleNotes.forEach((f, idx) => {
+      const t = now + idx * 0.04;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.065, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 1.45);
+    });
+  }
+
+  // Luminous ascending comet chime for Wish Meteor Infusion
+  playWishMeteor() {
+    this.ensureStarted();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.1;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.065, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.35);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 1.4);
+    });
+  }
+
+  // Sparkling cascading celesta waterfall for Full-Sky Meteor Shower
+  playMeteorShower() {
+    this.ensureStarted();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    this._playSingingBowl(220.0, 0.12, 4.5);
+
+    for (let i = 0; i < 12; i++) {
+      const t = now + i * 0.14 + Math.random() * 0.05;
+      const f = PENTATONIC_HZ[(i * 2 + 3) % PENTATONIC_HZ.length] * 2;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.045, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 1.0);
+    }
+  }
+
+  // Delicate tiny sparkle when plotting constellation brush stars
+  playConstellationStar() {
+    this.ensureStarted();
+    if (!this.ctx || this.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastChimeTs < 95) return;
+    this._lastChimeTs = nowMs;
+
+    const now = this.ctx.currentTime;
+    const f = PENTATONIC_HZ[Math.floor(Math.random() * PENTATONIC_HZ.length)] * 2;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.032, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.48);
+  }
+
+  playPosterCapture() {
+    this.ensureStarted();
+    if (!this.ctx || this.muted) return;
+    this._playSingingBowl(587.33, 0.09, 1.8);
+    this._playSingingBowl(880.0, 0.065, 2.2);
+  }
 }

@@ -61,7 +61,9 @@ body {
 }
 
 .ui-root button,
+.ui-root input,
 .ui-root aside,
+.ui-root .wish-bar,
 .ui-root .modal-backdrop {
   pointer-events: auto;
 }
@@ -298,6 +300,152 @@ body {
   border-color: var(--gold);
   background: rgba(243, 207, 122, 0.18);
   transform: translateY(-1px);
+}
+
+/* Active Infused Wish Badge */
+.wish-badge {
+  position: fixed;
+  top: 76px;
+  left: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(243, 207, 122, 0.16), rgba(130, 98, 240, 0.2));
+  border: 1px solid rgba(243, 207, 122, 0.44);
+  backdrop-filter: blur(14px);
+  font-size: 12px;
+  color: #fff3d2;
+  z-index: 19;
+  max-width: min(360px, calc(100vw - 48px));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  animation: fadeSlideDown 0.4s ease;
+}
+
+.wish-badge-label {
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.wish-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes fadeSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Wish Infusion Ribbon above bottom dock */
+.wish-bar {
+  width: min(560px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(16, 11, 34, 0.78), rgba(9, 7, 22, 0.84));
+  border: 1px solid rgba(243, 207, 122, 0.34);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.5);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.wish-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wish-chip {
+  border: 1px solid rgba(243, 207, 122, 0.26);
+  background: rgba(255, 255, 255, 0.04);
+  color: #efe2c4;
+  font-family: var(--serif);
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.wish-chip:hover {
+  border-color: var(--gold);
+  background: rgba(243, 207, 122, 0.18);
+  color: #fff8e2;
+}
+
+.wish-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wish-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 207, 122, 0.28);
+  background: rgba(6, 4, 16, 0.65);
+  color: #fff6e0;
+  font-family: var(--serif);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.wish-input::placeholder {
+  color: rgba(232, 224, 208, 0.45);
+}
+
+.wish-input:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 14px rgba(243, 207, 122, 0.22);
+}
+
+.wish-send-btn {
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 207, 122, 0.72);
+  background: linear-gradient(135deg, rgba(243, 207, 122, 0.3), rgba(156, 120, 255, 0.34));
+  color: #fff8e4;
+  font-family: var(--serif);
+  font-size: 12.5px;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.24s ease;
+}
+
+.wish-send-btn:hover {
+  box-shadow: 0 0 18px rgba(243, 207, 122, 0.4);
+  transform: translateY(-1px);
+}
+
+.oracle-wish-echo {
+  padding: 7px 11px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(243, 207, 122, 0.1);
+  border: 1px solid rgba(243, 207, 122, 0.28);
+  font-size: 12px;
+  color: #ffedc0;
+}
+
+.ghost-btn.gold-tint {
+  border-color: rgba(243, 207, 122, 0.52);
+  color: #ffebb8;
 }
 
 /* Three-Card Spread Bar */
@@ -624,8 +772,8 @@ body {
 
 .oracle-footer {
   display: flex;
-  gap: 10px;
-  padding: 13px 16px;
+  gap: 7px;
+  padding: 12px 14px;
   border-top: 1px solid rgba(243, 207, 122, 0.18);
   background: rgba(0, 0, 0, 0.2);
 }
@@ -633,11 +781,12 @@ body {
 .ghost-btn,
 .primary-btn {
   flex: 1;
-  padding: 9px 12px;
+  padding: 8px 8px;
   border-radius: 11px;
   font-family: var(--serif);
-  font-size: 13px;
-  letter-spacing: 1px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.24s ease;
 }
@@ -786,6 +935,7 @@ body {
 
 /* Zen Mode */
 body.zen-mode .top-bar,
+body.zen-mode .wish-badge,
 body.zen-mode .spread-bar,
 body.zen-mode .ritual-dock,
 body.zen-mode .oracle-drawer,
@@ -823,9 +973,9 @@ body.zen-mode .reopen-oracle-btn {
 }
 
 .modal-card {
-  width: min(640px, 100%);
+  width: min(740px, 100%);
   border-radius: 22px;
-  padding: 24px 26px;
+  padding: 22px 26px;
   background: linear-gradient(160deg, rgba(20, 14, 42, 0.94), rgba(10, 7, 22, 0.96));
   border: 1px solid rgba(243, 207, 122, 0.42);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75);
@@ -891,6 +1041,13 @@ body.zen-mode .reopen-oracle-btn {
 }
 
 /* Responsive tweaks */
+@media (max-width: 1220px) {
+  .wish-badge,
+  .spread-bar {
+    top: 116px;
+  }
+}
+
 @media (max-width: 960px) {
   .brand-sub,
   .chip-label {

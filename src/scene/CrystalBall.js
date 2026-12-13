@@ -273,6 +273,9 @@ const MIST_FRAG = /* glsl */ `
   uniform float uSwirlAngle;
   uniform float uSwirlEnergy;
   uniform float uPulse;
+  uniform float uCharge;
+  uniform vec3 uAttractPos;
+  uniform float uAttractStrength;
   uniform float uRadius;
 
   uniform vec3 uDormantA;
@@ -363,11 +366,18 @@ const MIST_FRAG = /* glsl */ `
       float r = length(p) / uRadius;
 
       if (r < 0.995) {
-        // Swirl coordinate around Y axis with spiral arm twist
+        // Swirl coordinate around Y axis with spiral arm twist + magnetic finger vortex
         vec3 q = p;
-        float twist = uSwirlAngle * (1.35 - r * 0.65) + uTime * 0.22 + q.y * (0.45 + uSwirlEnergy * 1.15);
+        float twist = uSwirlAngle * (1.35 - r * 0.65) + uTime * 0.22 + q.y * (0.45 + uSwirlEnergy * 1.15 + uCharge * 1.1);
         q.xz = rot2(twist) * q.xz;
         q.xy = rot2(uTime * 0.09 + r * 0.5) * q.xy;
+
+        // Magnetic gravitational pull & mini-vortex toward user fingertip touch on sphere
+        vec3 toTouch = p - uAttractPos;
+        float dTouch = length(toTouch);
+        float pull = exp(-dTouch * 1.85) * uAttractStrength;
+        q += normalize(toTouch + vec3(0.0001)) * (-pull * 0.42);
+        q.xy = rot2(pull * 2.2) * q.xy;
 
         float n1 = fbm(q * 1.55 + vec3(0.0, -uTime * 0.16, uTime * 0.11));
         float n2 = fbm(q * 2.75 + vec3(n1 * 1.4, uTime * 0.21, -n1 * 1.1));
@@ -394,9 +404,10 @@ const MIST_FRAG = /* glsl */ `
           float coreScatter = exp(-r * 2.55) * (0.18 + uClearance * 1.15 + uPulse * 0.9);
           col += mix(uCoreSecondary, uCoreColor, n1) * coreScatter * 1.15;
 
-          // Swirling golden energy veins while hand is circling
-          float energyStreak = uSwirlEnergy * pow(clamp(n2, 0.0, 1.0), 2.4) * 1.45;
+          // Swirling golden energy veins while hand is circling or touching orb
+          float energyStreak = (uSwirlEnergy + uCharge * 1.4) * pow(clamp(n2, 0.0, 1.0), 2.4) * 1.45;
           col += uCoreColor * energyStreak;
+          col += mix(uCoreSecondary, uCoreColor, 0.65) * pull * (0.85 + n2 * 1.25);
 
           // Subtle upward glow from the ornate pedestal
           float bottomLight = smoothstep(0.45, -0.95, p.y / uRadius) * (0.28 + uClearance * 0.35);
@@ -448,13 +459,43 @@ const FRESNEL_FRAG = /* glsl */ `
   uniform float uClearance;
   uniform float uSwirlEnergy;
   uniform float uPulse;
+  uniform float uCharge;
   uniform vec3 uRimA;
   uniform vec3 uRimB;
   uniform vec3 uPedestalGlow;
+  uniform vec3 uRippleOrigin0;
+  uniform vec3 uRippleOrigin1;
+  uniform vec3 uRippleOrigin2;
+  uniform float uRippleAge0;
+  uniform float uRippleAge1;
+  uniform float uRippleAge2;
+  uniform float uRippleAmp0;
+  uniform float uRippleAmp1;
+  uniform float uRippleAmp2;
+  uniform vec3 uTouchDir;
+  uniform float uTouchGlow;
+
+  vec3 evalRipple(vec3 dir, vec3 origin, float age, float amp) {
+    if (amp <= 0.005 || age <= 0.0 || age > 1.85) return vec3(0.0);
+    float d = acos(clamp(dot(dir, origin), -1.0, 1.0));
+    float radius = age * 2.35;
+    float wave1 = exp(-pow((d - radius) * 11.0, 2.0));
+    float wave2 = exp(-pow((d - max(0.0, radius - 0.26)) * 13.0, 2.0)) * 0.55;
+    float fade = pow(max(0.0, 1.0 - age / 1.85), 1.35) * amp;
+    float shimmer = 0.72 + 0.28 * sin(d * 24.0 - age * 14.0);
+    // Prismatic rainbow dispersion across the ripple crest
+    vec3 prism = vec3(
+      0.72 + 0.28 * sin(d * 9.0 - age * 8.0 + 0.0),
+      0.80 + 0.20 * sin(d * 9.0 - age * 8.0 + 2.1),
+      0.95 + 0.05 * sin(d * 9.0 - age * 8.0 + 4.2)
+    );
+    return prism * (wave1 + wave2) * fade * shimmer * 1.45;
+  }
 
   void main() {
     vec3 N = normalize(vNormalWorld);
     vec3 V = normalize(vViewDir);
+    vec3 localDir = normalize(vLocalPos);
     float ndotv = clamp(dot(N, V), 0.0, 1.0);
 
     // Chromatic crystal Fresnel rim
@@ -470,23 +511,36 @@ const FRESNEL_FRAG = /* glsl */ `
     float specSoft = pow(max(dot(N, H1), 0.0), 14.0) * 0.16;
     float spec2 = pow(max(dot(N, H2), 0.0), 28.0) * 0.35;
 
-    // Subtle moving caustic wave on glass shell when stirred
+    // Subtle moving caustic wave on glass shell when stirred or charging
     float caustic = sin(vLocalPos.y * 5.2 - uTime * 2.4 + atan(vLocalPos.z, vLocalPos.x) * 3.0) * 0.5 + 0.5;
-    caustic = pow(caustic, 3.5) * fresnelOuter * (0.18 + uSwirlEnergy * 0.85 + uPulse * 0.65);
+    caustic = pow(caustic, 3.5) * fresnelOuter * (0.18 + uSwirlEnergy * 0.85 + uPulse * 0.65 + uCharge * 1.2);
 
     // Bottom light bounce from pedestal
-    float bottomBounce = smoothstep(0.15, -0.95, normalize(vLocalPos).y) * fresnelOuter * 0.55;
+    float bottomBounce = smoothstep(0.15, -0.95, localDir.y) * fresnelOuter * 0.55;
+
+    // 3D Spherical Surface Touch Ripples + Fingertip Contact Hotspot
+    vec3 ripples = evalRipple(localDir, uRippleOrigin0, uRippleAge0, uRippleAmp0)
+                 + evalRipple(localDir, uRippleOrigin1, uRippleAge1, uRippleAmp1)
+                 + evalRipple(localDir, uRippleOrigin2, uRippleAge2, uRippleAmp2);
+    float touchSpot = pow(max(dot(localDir, uTouchDir), 0.0), 14.0) * uTouchGlow;
 
     vec3 rimCol = mix(uRimA, uRimB, smoothstep(-0.6, 0.85, N.y) * (0.45 + uClearance * 0.55));
 
-    vec3 color = rimCol * fresnelOuter * (0.58 + uClearance * 0.42 + uSwirlEnergy * 0.45 + uPulse * 0.6);
+    vec3 color = rimCol * fresnelOuter * (0.58 + uClearance * 0.42 + uSwirlEnergy * 0.45 + uPulse * 0.6 + uCharge * 0.9);
     color += mix(vec3(0.88, 0.94, 1.0), uRimB, 0.45) * fresnelTight * 0.85;
     color += vec3(1.0, 0.98, 0.94) * (spec1 + specSoft);
     color += uRimA * spec2;
     color += uRimB * caustic;
     color += uPedestalGlow * bottomBounce;
+    color += ripples * mix(uRimA, uRimB, 0.55);
+    color += mix(uRimB, vec3(1.0, 0.96, 0.88), 0.5) * touchSpot * 1.1;
 
-    float alpha = clamp(fresnelOuter * 0.78 + spec1 * 0.9 + specSoft * 0.35 + caustic * 0.5, 0.0, 0.95);
+    float rippleLuma = length(ripples);
+    float alpha = clamp(
+      fresnelOuter * 0.78 + spec1 * 0.9 + specSoft * 0.35 + caustic * 0.5 + rippleLuma * 0.65 + touchSpot * 0.65,
+      0.0,
+      0.98
+    );
     gl_FragColor = vec4(color, alpha);
   }
 `;
@@ -548,6 +602,18 @@ export class CrystalBall {
     this.swirlEnergy = 0;
     this.pulse = 0;
     this.revealPulse = 0;
+    this.chargeLevel = 0;
+    this.attractStrength = 0;
+    this.attractTargetStrength = 0;
+    this._attractLocal = new THREE.Vector3(0, 0, 1.1);
+    this._touchDirLocal = new THREE.Vector3(0, 0, 1);
+    this._ripples = [
+      { origin: new THREE.Vector3(0, 0, 1), age: 99, amp: 0 },
+      { origin: new THREE.Vector3(0, 0, 1), age: 99, amp: 0 },
+      { origin: new THREE.Vector3(0, 0, 1), age: 99, amp: 0 },
+    ];
+    this._rippleCursor = 0;
+    this._tmpLocal = new THREE.Vector3();
 
     this._camLocal = new THREE.Vector3();
     this._glowTex = createSoftGlowTexture();
@@ -755,10 +821,14 @@ export class CrystalBall {
   }
 
   _buildInnerStardust() {
-    const count = 340;
+    const count = 360;
     const positions = new Float32Array(count * 3);
+    const basePositions = new Float32Array(count * 3);
+    const velocities = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     this._dustSeeds = new Float32Array(count * 3);
+    this._dustBasePositions = basePositions;
+    this._dustVelocities = velocities;
 
     const cA = new THREE.Color(this.theme.ambientStarA);
     const cB = new THREE.Color(this.theme.ambientStarB);
@@ -772,9 +842,16 @@ export class CrystalBall {
       const phi = Math.acos(2 * v - 1);
       const rad = 0.25 + Math.cbrt(Math.random()) * 1.14;
 
-      positions[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = rad * Math.cos(phi);
-      positions[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+      const x = rad * Math.sin(phi) * Math.cos(theta);
+      const y = rad * Math.cos(phi);
+      const z = rad * Math.sin(phi) * Math.sin(theta);
+
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = z;
+      basePositions[i * 3] = x;
+      basePositions[i * 3 + 1] = y;
+      basePositions[i * 3 + 2] = z;
 
       this._dustSeeds[i * 3] = Math.random() * Math.PI * 2;
       this._dustSeeds[i * 3 + 1] = 0.2 + Math.random() * 0.8;
@@ -814,6 +891,9 @@ export class CrystalBall {
       uSwirlAngle: { value: 0 },
       uSwirlEnergy: { value: 0 },
       uPulse: { value: 0 },
+      uCharge: { value: 0 },
+      uAttractPos: { value: new THREE.Vector3(0, 0, 1.1) },
+      uAttractStrength: { value: 0 },
       uRadius: { value: mistRadius },
       uDormantA: { value: new THREE.Color(this.theme.dormantMistA) },
       uDormantB: { value: new THREE.Color(this.theme.dormantMistB) },
@@ -866,9 +946,21 @@ export class CrystalBall {
       uClearance: { value: 0 },
       uSwirlEnergy: { value: 0 },
       uPulse: { value: 0 },
+      uCharge: { value: 0 },
       uRimA: { value: new THREE.Color(this.theme.fresnelRimA) },
       uRimB: { value: new THREE.Color(this.theme.fresnelRimB) },
       uPedestalGlow: { value: new THREE.Color(this.theme.pedestalGlow) },
+      uRippleOrigin0: { value: new THREE.Vector3(0, 0, 1) },
+      uRippleOrigin1: { value: new THREE.Vector3(0, 0, 1) },
+      uRippleOrigin2: { value: new THREE.Vector3(0, 0, 1) },
+      uRippleAge0: { value: 99 },
+      uRippleAge1: { value: 99 },
+      uRippleAge2: { value: 99 },
+      uRippleAmp0: { value: 0 },
+      uRippleAmp1: { value: 0 },
+      uRippleAmp2: { value: 0 },
+      uTouchDir: { value: new THREE.Vector3(0, 0, 1) },
+      uTouchGlow: { value: 0 },
     };
 
     const fresnelMat = new THREE.ShaderMaterial({
@@ -1108,6 +1200,73 @@ export class CrystalBall {
     this.pulse = Math.max(this.pulse, strength);
   }
 
+  triggerRipple(worldPoint, strength = 1.0) {
+    const slot = this._ripples[this._rippleCursor];
+    this._rippleCursor = (this._rippleCursor + 1) % this._ripples.length;
+
+    if (worldPoint) {
+      this._tmpLocal.copy(worldPoint);
+      this.fresnelMesh.worldToLocal(this._tmpLocal);
+      if (this._tmpLocal.lengthSq() > 0.0001) {
+        slot.origin.copy(this._tmpLocal).normalize();
+      } else {
+        slot.origin.set(0, 0, 1);
+      }
+    } else {
+      slot.origin.set(0, 0.2, 0.98).normalize();
+    }
+    slot.age = 0.001;
+    slot.amp = THREE.MathUtils.clamp(strength, 0.3, 2.2);
+    this.swirlEnergy = Math.min(1.4, this.swirlEnergy + 0.28 * strength);
+  }
+
+  setAttractWorldPoint(worldPoint, active = false) {
+    if (active && worldPoint) {
+      this._tmpLocal.copy(worldPoint);
+      this.orbGroup.worldToLocal(this._tmpLocal);
+      if (this._tmpLocal.length() > this.orbRadius * 0.92) {
+        this._tmpLocal.normalize().multiplyScalar(this.orbRadius * 0.92);
+      }
+      this._attractLocal.lerp(this._tmpLocal, 0.32);
+      this._touchDirLocal.copy(this._attractLocal).normalize();
+      this.attractTargetStrength = 1.0;
+    } else {
+      this.attractTargetStrength = 0.0;
+    }
+  }
+
+  setChargeLevel(level) {
+    this.chargeLevel = THREE.MathUtils.clamp(level, 0, 1);
+  }
+
+  triggerStarburst() {
+    this.chargeLevel = 0;
+    this.pulse = 1.95;
+    this.swirlVelocity += 4.2;
+    this.swirlEnergy = 1.5;
+
+    // Launch dual opposing surface ripples across the crystal shell
+    this.triggerRipple(this.orbGroup.position.clone().add(new THREE.Vector3(0, 0.25, 1.6)), 1.8);
+    this.triggerRipple(this.orbGroup.position.clone().add(new THREE.Vector3(0, -0.35, 1.5)), 1.4);
+
+    // Blast all inner stardust particles radially outward so they shimmer and spring back
+    const pos = this.innerDust.geometry.attributes.position.array;
+    const vel = this._dustVelocities;
+    const count = pos.length / 3;
+    for (let i = 0; i < count; i++) {
+      const ix = i * 3;
+      const len = Math.hypot(pos[ix], pos[ix + 1], pos[ix + 2]) || 0.1;
+      const kick = 2.4 + Math.random() * 2.2;
+      vel[ix] += (pos[ix] / len) * kick;
+      vel[ix + 1] += (pos[ix + 1] / len) * kick;
+      vel[ix + 2] += (pos[ix + 2] / len) * kick;
+    }
+  }
+
+  getGlassMesh() {
+    return this.glassMesh;
+  }
+
   update(dt, elapsed, camera, showChargeRing = false) {
     // Smooth clearance interpolation
     this.clearance = THREE.MathUtils.lerp(this.clearance, this.targetClearance, Math.min(1, dt * 4.2));
@@ -1131,11 +1290,30 @@ export class CrystalBall {
     this.mistUniforms.uSwirlAngle.value = this.swirlAngle;
     this.mistUniforms.uSwirlEnergy.value = this.swirlEnergy;
     this.mistUniforms.uPulse.value = this.pulse;
+    this.mistUniforms.uCharge.value = this.chargeLevel;
+    this.attractStrength = THREE.MathUtils.lerp(
+      this.attractStrength,
+      this.attractTargetStrength,
+      Math.min(1, dt * 6.0)
+    );
+    this.mistUniforms.uAttractPos.value.copy(this._attractLocal);
+    this.mistUniforms.uAttractStrength.value = this.attractStrength;
 
     this.fresnelUniforms.uTime.value = elapsed;
     this.fresnelUniforms.uClearance.value = this.clearance;
     this.fresnelUniforms.uSwirlEnergy.value = this.swirlEnergy;
     this.fresnelUniforms.uPulse.value = this.pulse;
+    this.fresnelUniforms.uCharge.value = this.chargeLevel;
+    this.fresnelUniforms.uTouchDir.value.copy(this._touchDirLocal);
+    this.fresnelUniforms.uTouchGlow.value = this.attractStrength * (0.85 + this.chargeLevel * 1.1);
+
+    for (let rIdx = 0; rIdx < 3; rIdx++) {
+      const rp = this._ripples[rIdx];
+      if (rp.age < 2.2) rp.age += dt;
+      this.fresnelUniforms[`uRippleOrigin${rIdx}`].value.copy(rp.origin);
+      this.fresnelUniforms[`uRippleAge${rIdx}`].value = rp.age;
+      this.fresnelUniforms[`uRippleAmp${rIdx}`].value = rp.amp;
+    }
 
     // Charge ring faces camera and displays dispersion progress during dormant/swirling phase
     this.chargeRing.lookAt(camera.position);
@@ -1183,9 +1361,62 @@ export class CrystalBall {
     this.constellationStarMat.opacity = 0.06 + reveal * 0.9 + Math.sin(elapsed * 3.1) * 0.06;
     this.constellationLineMat.opacity = 0.02 + reveal * 0.42 + this.pulse * 0.25;
 
-    // Inner stardust rises softly inside sphere
-    this.innerDust.rotation.y += dt * (0.14 + this.swirlEnergy * 0.95);
-    this.innerDustMat.opacity = 0.18 + reveal * 0.68 + this.swirlEnergy * 0.25;
+    // Inner stardust responds physically to fingertip magnetic vortex & starburst impulse
+    const spinBoostDust = 0.14 + this.swirlEnergy * 0.95 + this.chargeLevel * 1.8;
+    this.innerDust.rotation.y += dt * spinBoostDust;
+    const dustAttr = this.innerDust.geometry.attributes.position;
+    const dPos = dustAttr.array;
+    const dBase = this._dustBasePositions;
+    const dVel = this._dustVelocities;
+    const ax = this._attractLocal.x;
+    const ay = this._attractLocal.y;
+    const az = this._attractLocal.z;
+    const pullK = this.attractStrength * 3.8;
+    const maxR = 1.42;
+
+    // Transform attract point into innerDust's rotated local space
+    const cosY = Math.cos(-this.innerDust.rotation.y);
+    const sinY = Math.sin(-this.innerDust.rotation.y);
+    const lax = ax * cosY - az * sinY;
+    const laz = ax * sinY + az * cosY;
+
+    for (let i = 0; i < dPos.length; i += 3) {
+      // Spring back toward home orbit
+      dVel[i] += (dBase[i] - dPos[i]) * 2.6 * dt;
+      dVel[i + 1] += (dBase[i + 1] - dPos[i + 1]) * 2.6 * dt;
+      dVel[i + 2] += (dBase[i + 2] - dPos[i + 2]) * 2.6 * dt;
+
+      // Magnetic attraction + swirling tangential force toward fingertip
+      if (pullK > 0.02) {
+        const dx = lax - dPos[i];
+        const dy = ay - dPos[i + 1];
+        const dz = laz - dPos[i + 2];
+        const dist = Math.hypot(dx, dy, dz) + 0.18;
+        const f = (pullK / (dist * dist + 0.45)) * dt;
+        dVel[i] += dx * f - dz * f * 0.55;
+        dVel[i + 1] += dy * f;
+        dVel[i + 2] += dz * f + dx * f * 0.55;
+      }
+
+      dVel[i] *= 0.92;
+      dVel[i + 1] *= 0.92;
+      dVel[i + 2] *= 0.92;
+
+      dPos[i] += dVel[i] * dt;
+      dPos[i + 1] += dVel[i + 1] * dt;
+      dPos[i + 2] += dVel[i + 2] * dt;
+
+      // Keep trapped gracefully inside crystal shell
+      const rad = Math.hypot(dPos[i], dPos[i + 1], dPos[i + 2]);
+      if (rad > maxR) {
+        const inv = maxR / rad;
+        dPos[i] *= inv;
+        dPos[i + 1] *= inv;
+        dPos[i + 2] *= inv;
+      }
+    }
+    dustAttr.needsUpdate = true;
+    this.innerDustMat.opacity = 0.18 + reveal * 0.68 + this.swirlEnergy * 0.25 + this.chargeLevel * 0.35;
 
     // Outer ambient aura
     this.outerAuraMat.opacity = 0.16 + reveal * 0.22 + this.swirlEnergy * 0.16 + this.pulse * 0.28;

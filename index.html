@@ -55,16 +55,25 @@
             </button>
           </div>
 
-          <button class="action-pill" id="btn-camera" title="开启或关闭摄像头隔空手势">
+          <button class="action-pill" id="btn-camera" title="开启或关闭双手隔空手势">
             <span class="pill-icon">🖐️</span>
             <span id="btn-camera-text">开启隔空手势</span>
           </button>
 
+          <button class="icon-btn" id="btn-wish-toggle" title="许愿注能仪式">✦</button>
+          <button class="icon-btn" id="btn-meteor" title="召唤漫天流星雨 (快捷键 M)">☄️</button>
           <button class="icon-btn" id="btn-audio" title="开关氛围音效">🔊</button>
-          <button class="icon-btn" id="btn-guide" title="手势与占卜仪式指南">?</button>
+          <button class="icon-btn" id="btn-guide" title="双/单手势与进阶互动指南">?</button>
           <button class="icon-btn" id="btn-zen" title="纯净观赏模式 (快捷键 H)">👁</button>
         </div>
       </header>
+
+      <!-- Active Infused Wish Badge -->
+      <div class="wish-badge hidden" id="wish-badge">
+        <span class="wish-badge-star">☄️</span>
+        <span class="wish-badge-label">所问心愿 · </span>
+        <span class="wish-badge-text" id="wish-badge-text"></span>
+      </div>
 
       <!-- Three-Card Spread Slot Indicator (Visible in 3-card mode once selecting/drawn) -->
       <div class="spread-bar hidden" id="spread-bar">
@@ -111,6 +120,11 @@
         </div>
 
         <div class="oracle-body" id="oracle-body">
+          <div class="oracle-wish-echo hidden" id="oracle-wish-echo">
+            <span>☄️ 所问 · </span>
+            <span id="oracle-wish-echo-text"></span>
+          </div>
+
           <div class="oracle-meta-row">
             <span class="oracle-roman" id="oracle-roman">XIX</span>
             <span class="oracle-element" id="oracle-element">太阳 · 荣耀</span>
@@ -146,16 +160,39 @@
         </div>
 
         <div class="oracle-footer">
-          <button class="ghost-btn" id="btn-replay-fx">✦ 重演特效</button>
+          <button class="ghost-btn" id="btn-replay-fx" title="重演本牌 3D 专属异象">✦ 重演特效</button>
+          <button class="ghost-btn gold-tint" id="btn-export-poster" title="保存暗金神谕星签 PNG 海报">
+            🖼 保存星签
+          </button>
           <button class="primary-btn" id="btn-reset-drawer">再占一局</button>
         </div>
       </aside>
 
       <!-- Bottom Ritual Guidance & Quick Controls -->
       <footer class="ritual-dock" id="ritual-dock">
+        <!-- Wish Infusion Ribbon (shown during Dormant phase or toggled via top-right ✦ button) -->
+        <div class="wish-bar" id="wish-bar">
+          <div class="wish-presets">
+            <button class="wish-chip" data-wish="今日运势与星象指引">今日指引</button>
+            <button class="wish-chip" data-wish="情感共鸣与缘分走向">情感共鸣</button>
+            <button class="wish-chip" data-wish="事业抉择与突破方向">事业抉择</button>
+            <button class="wish-chip" data-wish="灵感破局与未来契机">灵感破局</button>
+          </div>
+          <div class="wish-input-row">
+            <input
+              id="wish-input"
+              class="wish-input"
+              type="text"
+              maxlength="36"
+              placeholder="默念并输入你的心愿或问卜主题，化作流星注入水晶球…"
+            />
+            <button class="wish-send-btn" id="btn-infuse-wish">☄️ 注入心愿</button>
+          </div>
+        </div>
+
         <div class="ritual-prompt">
           <span class="ritual-icon" id="ritual-icon">🌀</span>
-          <span class="ritual-text" id="ritual-text">在水晶球上方画圈，驱散迷雾唤出星象</span>
+          <span class="ritual-text" id="ritual-text">在水晶球上方画圈散雾，轻点或长按球面可激起光学涟漪与星爆</span>
           <span class="ritual-progress hidden" id="ritual-progress">0%</span>
         </div>
 
@@ -163,6 +200,7 @@
           <button class="dock-btn accent" id="btn-quick-awaken">✦ 聚能散雾</button>
           <button class="dock-btn accent hidden" id="btn-reveal-card">✨ 翻转揭晓</button>
           <button class="dock-btn hidden" id="btn-draw-random">抽选当前聚焦牌</button>
+          <button class="dock-btn hidden" id="btn-export-dock">🖼 保存神谕星签</button>
           <button class="dock-btn hidden" id="btn-reset-dock">↺ 重聚迷雾 · 再占一局</button>
         </div>
       </footer>
@@ -177,29 +215,39 @@
       <div class="modal-backdrop hidden" id="guide-modal">
         <div class="modal-card">
           <div class="modal-head">
-            <h3>✦ 秘境占卜仪式指南</h3>
+            <h3>✦ 秘境占卜与全息手势图鉴</h3>
             <button class="modal-close" id="btn-close-guide">✕</button>
           </div>
           <div class="guide-grid">
             <div class="guide-item">
-              <div class="guide-step">Ⅰ · 画圈散雾</div>
-              <p><strong>隔空手势：</strong>手掌悬于画面中画圈（顺/逆时针皆可）。</p>
-              <p><strong>鼠标触控：</strong>在水晶球上划圈移动，或直接点击「聚能散雾」。</p>
+              <div class="guide-step">Ⅰ · 许愿流星 & 画圈散雾</div>
+              <p>输入心愿点「注入心愿」或<strong>双手合十 🙏</strong>，化作流金流星飞入球心。</p>
+              <p>手掌或鼠标在水晶球上方画圈，驱散迷雾唤出 3D 星象仪与牌阵。</p>
             </div>
             <div class="guide-item">
-              <div class="guide-step">Ⅱ · 感应抽牌</div>
-              <p><strong>隔空手势：</strong>左右轻移手掌拨动牌环，<strong>捏合食指与拇指 🤏</strong> 隔空抽牌。</p>
-              <p><strong>鼠标触控：</strong>悬停感应牌面、滚轮或拖拽旋转星环，点击抽取。</p>
+              <div class="guide-step">Ⅱ · 触球涟漪 & 星爆脉冲</div>
+              <p>轻点水晶球表面可荡开 <strong>3D 光学虹彩涟漪</strong>，悬停牵引球内星云漩涡。</p>
+              <p><strong>长按水晶球</strong>蓄力后松手，释放震撼「星爆脉冲」震亮法阵。</p>
             </div>
             <div class="guide-item">
-              <div class="guide-step">Ⅲ · 翻转揭晓</div>
-              <p><strong>隔空手势：</strong>面向镜头<strong>张开手掌 🖐️</strong> 触发慢动作翻转与专属异象。</p>
-              <p><strong>鼠标触控：</strong>轻点悬浮牌面或点击「翻转揭晓」，支持正/逆位解读。</p>
+              <div class="guide-step">Ⅲ · 隔空抽牌 & 3D 全息烫金</div>
+              <p>左右移动拨动星环（悬停牌背可见元素灵光预兆），<strong>捏合 🤏</strong> 或点击抽牌。</p>
+              <p><strong>张开手掌 🖐️</strong> 翻转揭晓；移动鼠标/手掌可 3D 倾斜审视全息烫金流光。</p>
             </div>
             <div class="guide-item">
-              <div class="guide-step">✦ 牌阵与快捷键</div>
-              <p>支持顶部随时切换<strong>单张「今日神谕」</strong>与<strong>三张「过去·现在·未来」</strong>牌阵。</p>
-              <p>快捷键：<code>Space</code> 聚能/翻转 · <code>R</code> 再占一局 · <code>H</code> 纯净观赏。</p>
+              <div class="guide-step">Ⅳ · 双手控场 & 快捷手势</div>
+              <p><strong>双手拉开/合拢 🙌</strong>：自由缩放水晶球与塔罗牌面（鼠标滚轮亦支持）。</p>
+              <p><strong>左右轻挥 👋</strong>：三牌阵切换聚焦牌；<strong>比耶 ✌️</strong>：隔空切换视觉风格。</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-step">Ⅴ · 凌空星轨画笔 & 流星雨</div>
+              <p><strong>伸出食指 ☝️</strong> 或在空白星空按住拖拽，凌空绘制星座连线光轨。</p>
+              <p>蓄满星轨灵气或按 <code>M</code> / 点击右上角 ☄️，触发<strong>漫天流金流星雨</strong>。</p>
+            </div>
+            <div class="guide-item">
+              <div class="guide-step">Ⅵ · 典藏星签海报 & 快捷键</div>
+              <p>揭晓后点击「<strong>🖼 保存星签</strong>」，一键导出暗金雕花塔罗神谕 PNG 海报。</p>
+              <p>快捷键：<code>Space</code> 聚能/翻牌 · <code>M</code> 流星雨 · <code>R</code> 重聚 · <code>H</code> 纯净。</p>
             </div>
           </div>
         </div>
